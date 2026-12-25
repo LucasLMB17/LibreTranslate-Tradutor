@@ -250,6 +250,13 @@ def get_parser():
         help="Cache translation output for users with a particular API key (or 'all' to cache all translations)",
     )
     parser.add_argument(
+        "--glossary",
+        type=str,
+        default=DEFARGS['GLOSSARY'],
+        metavar="<path to a JSON file>",
+        help="Glossary with the terms that must be translated in a specific way or not translated at all",
+    )
+    parser.add_argument(
         "--url-prefix",
         default=DEFARGS['URL_PREFIX'],
         type=str,

@@ -23,6 +23,7 @@ from werkzeug.http import http_date
 from werkzeug.utils import secure_filename
 
 from libretranslate import flood, remove_translated_files, scheduler, secret, security, storage, cache
+from libretranslate.glossary import Glossary, GlossaryTranslation, parse_terms
 from libretranslate.language import model2iso, iso2model, detect_languages, detect_batch_languages, improve_translation_formatting, get_language_with_fallback
 from libretranslate.locales import (
     _,
@@ -197,6 +198,30 @@ def create_app(args):
 
     storage.setup(args.shared_storage)
     trans_cache = cache.setup(args.translation_cache)
+    server_glossary = Glossary.from_file(args.glossary) if args.glossary else Glossary()
+
+    def parse_request_glossary(value):
+        try:
+            return parse_terms(value)
+        except ValueError as e:
+            abort(400, description=_("Invalid request: %(name)s parameter is not valid: %(error)s", name='glossary', error=str(e)))
+
+    def apply_glossary(translator, request_terms):
+        if translator is None:
+            return None
+        terms = server_glossary.terms_for(translator.from_lang.code, translator.to_lang.code)
+        terms.update(request_terms)
+        return GlossaryTranslation(translator, terms) if terms else translator
+
+    def translate_text(translator, text, num_alternatives):
+        """Returns the translation of text and its alternatives"""
+        if isinstance(translator, GlossaryTranslation):
+            values = [h.value for h in translator.hypotheses(text, num_alternatives + 1, formatted=True)]
+        else:
+            values = [improve_translation_formatting(text, h.value, target_lang=translator.to_lang.code)
+                      for h in translator.hypotheses(text, num_alternatives + 1)]
+        values = [unescape(v) for v in values]
+        return values[0], filter_unique(values[1:], values[0])
 
     if not args.disable_files_translation:
         remove_translated_files.setup(get_upload_dir())
@@ -626,6 +651,15 @@ def create_app(args):
             required: false
             description: Preferred number of alternative translations
           - in: formData
+            name: glossary
+            schema:
+              type: object
+              example: {"dashboard": "panel", "LibreTranslate": null}
+            required: false
+            description: >
+              Terms that must be translated in a specific way, as a JSON object. Use null to keep a term as is.
+              Takes precedence over the glossary of the server.
+          - in: formData
             name: api_key
             schema:
               type: string
@@ -729,12 +763,14 @@ def create_app(args):
             target_lang = iso2model(json.get("target"))
             text_format = json.get("format")
             num_alternatives = int(json.get("alternatives", 0))
+            glossary_terms = json.get("glossary")
         else:
             q = request.values.get("q")
             source_lang = iso2model(request.values.get("source"))
             target_lang = iso2model(request.values.get("target"))
             text_format = request.values.get("format")
             num_alternatives = request.values.get("alternatives", 0)
+            glossary_terms = request.values.get("glossary")
 
         if not q:
             abort(400, description=_("Invalid request: missing %(name)s parameter", name='q'))
@@ -742,6 +778,8 @@ def create_app(args):
             abort(400, description=_("Invalid request: missing %(name)s parameter", name='source'))
         if not target_lang:
             abort(400, description=_("Invalid request: missing %(name)s parameter", name='target'))
+
+        glossary_terms = parse_request_glossary(glossary_terms)
 
         try:
             num_alternatives = max(0, int(num_alternatives))
@@ -774,7 +812,7 @@ def create_app(args):
         ak = get_req_api_key()
         cache_key = None
         if trans_cache.should_check(ak):
-          cache_key, hit = trans_cache.hit(q, source_lang, target_lang, text_format, num_alternatives)
+          cache_key, hit = trans_cache.hit(q, source_lang, target_lang, text_format, num_alternatives, [server_glossary.entries, glossary_terms])
           if hit is not None:
             return Response(hit, status=200, mimetype="application/json")
 
@@ -834,14 +872,14 @@ def create_app(args):
                     if translator is None:
                         abort(400, description=_("%(tname)s (%(tcode)s) is not available as a target language from %(sname)s (%(scode)s)", tname=_lazy(tgt_lang.name), tcode=tgt_lang.code, sname=_lazy(src_lang.name), scode=src_lang.code))
 
+                    translator = apply_glossary(translator, glossary_terms)
+
                     if translatable:
                       if text_format == "html":
                           translated_text = unescape(str(translate_html(translator, text)))
                           alternatives = [] # Not supported for html yet
                       else:
-                          hypotheses = translator.hypotheses(text, num_alternatives + 1)
-                          translated_text = unescape(improve_translation_formatting(text, hypotheses[0].value, target_lang=tgt_lang.code))
-                          alternatives = filter_unique([unescape(improve_translation_formatting(text, hypotheses[i].value, target_lang=tgt_lang.code)) for i in range(1, len(hypotheses))], translated_text)
+                          translated_text, alternatives = translate_text(translator, text, num_alternatives)
                     else:
                       translated_text = text # Cannot translate, send the original text back
                       alternatives = []
@@ -860,14 +898,14 @@ def create_app(args):
                 if translator is None:
                     abort(400, description=_("%(tname)s (%(tcode)s) is not available as a target language from %(sname)s (%(scode)s)", tname=_lazy(tgt_lang.name), tcode=tgt_lang.code, sname=_lazy(src_lang.name), scode=src_lang.code))
 
+                translator = apply_glossary(translator, glossary_terms)
+
                 if translatable:
                   if text_format == "html":
                       translated_text = unescape(str(translate_html(translator, q)))
                       alternatives = [] # Not supported for html yet
                   else:
-                      hypotheses = translator.hypotheses(q, num_alternatives + 1)
-                      translated_text = unescape(improve_translation_formatting(q, hypotheses[0].value, target_lang=tgt_lang.code))
-                      alternatives = filter_unique([unescape(improve_translation_formatting(q, hypotheses[i].value, target_lang=tgt_lang.code)) for i in range(1, len(hypotheses))], translated_text)
+                      translated_text, alternatives = translate_text(translator, q, num_alternatives)
                 else:
                   translated_text = q # Cannot translate, send the original text back
                   alternatives = []
@@ -917,6 +955,15 @@ def create_app(args):
               example: es
             required: true
             description: Target language code
+          - in: formData
+            name: glossary
+            schema:
+              type: object
+              example: {"dashboard": "panel", "LibreTranslate": null}
+            required: false
+            description: >
+              Terms that must be translated in a specific way, as a JSON object. Use null to keep a term as is.
+              Takes precedence over the glossary of the server.
           - in: formData
             name: api_key
             schema:
@@ -977,6 +1024,7 @@ def create_app(args):
         source_lang = iso2model(request.form.get("source"))
         target_lang = iso2model(request.form.get("target"))
         file = request.files['file']
+        glossary_terms = parse_request_glossary(request.form.get("glossary"))
         char_limit = get_char_limit(args.char_limit, api_keys_db)
 
         if not file:
@@ -1024,7 +1072,7 @@ def create_app(args):
                 if src_lang is None:
                     abort(400, description=_("%(lang)s is not supported", lang=detected_src_lang["language"]))
 
-            translated_file_path = argostranslatefiles.translate_file(src_lang.get_translation(tgt_lang), filepath)
+            translated_file_path = argostranslatefiles.translate_file(apply_glossary(src_lang.get_translation(tgt_lang), glossary_terms), filepath)
             translated_filename = os.path.basename(translated_file_path)
 
             return jsonify(

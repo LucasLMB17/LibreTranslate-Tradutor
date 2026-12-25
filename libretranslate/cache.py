@@ -20,9 +20,9 @@ class TranslationCache:
     def should_check(self, ak):
         return self.enabled and (self.cache_all or ak in self.api_keys)
 
-    def hit(self, q, source_lang, target_lang, text_format, num_alternatives):
+    def hit(self, q, source_lang, target_lang, text_format, num_alternatives, glossary=None):
         # JSON keeps "a", ["a"], ["a", "b"] and ["a|b"] distinct
-        fingerprint = json.dumps([q, source_lang, target_lang, text_format, num_alternatives])
+        fingerprint = json.dumps([q, source_lang, target_lang, text_format, num_alternatives, glossary])
         cache_key = "tcache_" + hashlib.sha256(fingerprint.encode('utf-8')).hexdigest()
 
         cached = self.storage.get_str(cache_key, raw=True)

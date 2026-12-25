@@ -14,6 +14,25 @@ Free and Open Source Machine Translation API, entirely self-hosted. Unlike other
 - [Usage Instructions](https://docs.libretranslate.com/guides/api_usage/)
 - [Community Resources](https://docs.libretranslate.com/community/resources/)
 
+## Glossary
+
+Define how specific terms must be translated, or use `null` to keep them as they are. Lowercase terms match any casing, while terms with uppercase letters (`US`) only match as written. Inflected forms, such as plurals, need their own entry.
+
+For all translations (web page, API and files), start the server with `--glossary glossary.json` (or `LT_GLOSSARY=glossary.json`):
+
+```json
+[
+  {"source": "*", "target": "*", "terms": {"LibreTranslate": null}},
+  {"source": "en", "target": "pt-BR", "terms": {"dashboard": "painel", "dashboards": "painéis"}}
+]
+```
+
+For a single request to `/translate` or `/translate_file`, use the `glossary` parameter:
+
+```json
+{"q": "Open the dashboard", "source": "en", "target": "pt-BR", "glossary": {"dashboard": "painel"}}
+```
+
 ## Credits
 
 This work is largely possible thanks to [Argos Translate](https://github.com/argosopentech/argos-translate), which powers the translation engine.
