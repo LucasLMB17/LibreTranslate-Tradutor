@@ -125,28 +125,66 @@ def detect_languages(text):
     return [{"confidence": l.confidence, "language": l.code} for l in candidates]
 
 
-def improve_translation_formatting(source, translation, improve_punctuation=True, remove_single_word_duplicates=True):
+def detect_batch_languages(texts, min_length=20, min_confidence=90):
+    """Detect the language of each text of a batch.
+
+    Short or ambiguous texts use the language of the batch as a whole,
+    since detection is unreliable on them.
+    """
+    overall = detect_languages(texts)[0]
+    results = []
+    for text in texts:
+        detected = overall
+        if len(text.strip()) >= min_length:
+            own = detect_languages(text)[0]
+            if own["confidence"] >= min_confidence:
+                detected = own
+        results.append(detected)
+    return results
+
+
+# Sentence-ending marks that are equivalent across scripts
+END_MARKS = {
+    '.': '.', '。': '.', '．': '.', '।': '.', '۔': '.', '።': '.', '။': '.', '։': '.',
+    '?': '?', '？': '?', '؟': '?',
+    '!': '!', '！': '!',
+    ',': ',', '，': ',', '、': ',', '،': ',',
+    ';': ';', '；': ';', '؛': ';',
+}
+
+def split_end_mark(text):
+    """Split text into (body, mark, kind); mark and kind are empty if there's no end mark"""
+    body = text.rstrip('.。…')
+    mark = text[len(body):]
+    if len(mark) > 1 or mark == '…':
+        return body, mark, 'ellipsis'
+
+    if text and text[-1] in END_MARKS:
+        return text[:-1], text[-1], END_MARKS[text[-1]]
+
+    return text, '', ''
+
+def same_end_mark(a, b):
+    # Greek uses ; as question mark
+    return a == b or {a, b} == {'?', ';'}
+
+def improve_translation_formatting(source, translation, improve_punctuation=True, remove_single_word_duplicates=True, target_lang=None):
     source = source.strip()
 
     if not len(source):
         return ""
 
-    if not len(translation):
+    if not translation.strip():
         return source
 
     if improve_punctuation:
-        source_last_char = source[len(source) - 1]
-        translation_last_char = translation[len(translation) - 1]
+        _, source_mark, source_kind = split_end_mark(source)
+        body, _, translation_kind = split_end_mark(translation)
 
-        punctuation_chars = ['!', '?', '.', ',', ';', '。']
-        if source_last_char in punctuation_chars:
-            if translation_last_char != source_last_char:
-                if translation_last_char in punctuation_chars:
-                    translation = translation[:-1]
-
-                translation += source_last_char
-        elif translation_last_char in punctuation_chars:
-            translation = translation[:-1]
+        if not same_end_mark(source_kind, translation_kind):
+            if not body.strip():
+                return source
+            translation = body + source_mark
 
     # A workaround for certain language models that output
     # the single word repeated ad-infinitum (the "salad" bug)
@@ -163,16 +201,20 @@ def improve_translation_formatting(source, translation, improve_punctuation=True
                     translation = bow[0]
                     break
 
-    if source.islower():
+    # German capitalizes nouns, so the model's casing must be kept
+    keep_case = target_lang == 'de'
+
+    if source.islower() and not keep_case:
         return translation.lower()
 
-    if source.isupper():
+    # A single uppercase letter ("I", "A") is a capitalized word, not an all caps text
+    if source.isupper() and sum(c.isalpha() for c in source) > 1:
         return translation.upper()
 
     if len(translation) == 0:
         return source
 
-    if source[0].islower():
+    if source[0].islower() and not keep_case:
         return translation[0].lower() + translation[1:]
 
     if source[0].isupper():

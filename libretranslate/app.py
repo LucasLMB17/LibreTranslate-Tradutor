@@ -23,7 +23,7 @@ from werkzeug.http import http_date
 from werkzeug.utils import secure_filename
 
 from libretranslate import flood, remove_translated_files, scheduler, secret, security, storage, cache
-from libretranslate.language import model2iso, iso2model, detect_languages, improve_translation_formatting, get_language_with_fallback
+from libretranslate.language import model2iso, iso2model, detect_languages, detect_batch_languages, improve_translation_formatting, get_language_with_fallback
 from libretranslate.locales import (
     _,
     _lazy,
@@ -774,7 +774,7 @@ def create_app(args):
         ak = get_req_api_key()
         cache_key = None
         if trans_cache.should_check(ak):
-          cache_key, hit = trans_cache.hit(src_texts, source_lang, target_lang, text_format, num_alternatives)
+          cache_key, hit = trans_cache.hit(q, source_lang, target_lang, text_format, num_alternatives)
           if hit is not None:
             return Response(hit, status=200, mimetype="application/json")
 
@@ -820,8 +820,17 @@ def create_app(args):
             if batch:
                 batch_results = []
                 batch_alternatives = []
-                for text in q:
-                    translator = src_lang.get_translation(tgt_lang)
+                batch_detected = [detected_src_lang] * len(q)
+                if source_lang == "auto" and translatable:
+                    batch_detected = detect_batch_languages(q)
+
+                for idx, text in enumerate(q):
+                    text_src_lang = get_language_with_fallback(batch_detected[idx]["language"], languages)
+                    translator = text_src_lang.get_translation(tgt_lang) if text_src_lang is not None else None
+                    if translator is None:
+                        # Use the language detected for the batch as a whole
+                        batch_detected[idx] = detected_src_lang
+                        translator = src_lang.get_translation(tgt_lang)
                     if translator is None:
                         abort(400, description=_("%(tname)s (%(tcode)s) is not available as a target language from %(sname)s (%(scode)s)", tname=_lazy(tgt_lang.name), tcode=tgt_lang.code, sname=_lazy(src_lang.name), scode=src_lang.code))
 
@@ -831,8 +840,8 @@ def create_app(args):
                           alternatives = [] # Not supported for html yet
                       else:
                           hypotheses = translator.hypotheses(text, num_alternatives + 1)
-                          translated_text = unescape(improve_translation_formatting(text, hypotheses[0].value))
-                          alternatives = filter_unique([unescape(improve_translation_formatting(text, hypotheses[i].value)) for i in range(1, len(hypotheses))], translated_text)
+                          translated_text = unescape(improve_translation_formatting(text, hypotheses[0].value, target_lang=tgt_lang.code))
+                          alternatives = filter_unique([unescape(improve_translation_formatting(text, hypotheses[i].value, target_lang=tgt_lang.code)) for i in range(1, len(hypotheses))], translated_text)
                     else:
                       translated_text = text # Cannot translate, send the original text back
                       alternatives = []
@@ -843,7 +852,7 @@ def create_app(args):
                 result = {"translatedText": batch_results}
 
                 if source_lang == "auto":
-                    result["detectedLanguage"] = [model2iso(detected_src_lang)] * len(q)
+                    result["detectedLanguage"] = [model2iso(d) for d in batch_detected]
                 if num_alternatives > 0:
                     result["alternatives"] = batch_alternatives
             else:
@@ -857,8 +866,8 @@ def create_app(args):
                       alternatives = [] # Not supported for html yet
                   else:
                       hypotheses = translator.hypotheses(q, num_alternatives + 1)
-                      translated_text = unescape(improve_translation_formatting(q, hypotheses[0].value))
-                      alternatives = filter_unique([unescape(improve_translation_formatting(q, hypotheses[i].value)) for i in range(1, len(hypotheses))], translated_text)
+                      translated_text = unescape(improve_translation_formatting(q, hypotheses[0].value, target_lang=tgt_lang.code))
+                      alternatives = filter_unique([unescape(improve_translation_formatting(q, hypotheses[i].value, target_lang=tgt_lang.code)) for i in range(1, len(hypotheses))], translated_text)
                 else:
                   translated_text = q # Cannot translate, send the original text back
                   alternatives = []

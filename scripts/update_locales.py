@@ -138,7 +138,7 @@ if __name__ == "__main__":
                 if len(placeholders) > 0:
                     translated = str(translate_html(translator, text))
                 else:
-                    translated = improve_translation_formatting(text, translator.translate(text))
+                    translated = improve_translation_formatting(text, translator.translate(text), target_lang=tgt_lang.code)
 
                 # Restore placeholders
                 for p in range(0, len(placeholders)):

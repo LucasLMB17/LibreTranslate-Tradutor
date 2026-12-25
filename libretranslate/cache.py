@@ -20,10 +20,10 @@ class TranslationCache:
     def should_check(self, ak):
         return self.enabled and (self.cache_all or ak in self.api_keys)
 
-    def hit(self, src_texts, source_lang, target_lang, text_format, num_alternatives):
-        text_blob = "|".join(src_texts) if isinstance(src_texts, list) else src_texts
-        fingerprint = f"{text_blob}:{source_lang}:{target_lang}:{text_format}:{num_alternatives}"
-        cache_key = "tcache_" + hashlib.md5(fingerprint.encode('utf-8')).hexdigest()
+    def hit(self, q, source_lang, target_lang, text_format, num_alternatives):
+        # JSON keeps "a", ["a"], ["a", "b"] and ["a|b"] distinct
+        fingerprint = json.dumps([q, source_lang, target_lang, text_format, num_alternatives])
+        cache_key = "tcache_" + hashlib.sha256(fingerprint.encode('utf-8')).hexdigest()
 
         cached = self.storage.get_str(cache_key, raw=True)
         if len(cached) == 0:
@@ -34,6 +34,7 @@ class TranslationCache:
                 cached = gzip.decompress(cached).decode('utf-8')
             except Exception as e:
                 print(str(e))
+                cached = None
 
         return cache_key, cached
 
@@ -41,8 +42,8 @@ class TranslationCache:
         try:
             if isinstance(content, dict):
                 content = json.dumps(content)
-                compressed = gzip.compress(content.encode('utf-8'))
-                
+
+            compressed = gzip.compress(content.encode('utf-8'))
             self.storage.set_str(cache_key, compressed, self.expire)
         except Exception as e:
             print(str(e))
