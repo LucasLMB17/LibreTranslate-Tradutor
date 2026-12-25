@@ -763,3 +763,28 @@ msgstr ""
 msgid "%(libretranslate)s Contributors"
 msgstr ""
 
+#: libretranslate/templates/index.html
+msgid "Glossary"
+msgstr ""
+
+#: libretranslate/templates/index.html
+#, python-format
+msgid "Choose how terms are translated into %(language)s. Leave the translation blank to keep a term as is. Terms are saved in this browser."
+msgstr ""
+
+#: libretranslate/templates/index.html
+msgid "Term"
+msgstr ""
+
+#: libretranslate/templates/index.html
+msgid "Remove term"
+msgstr ""
+
+#: libretranslate/templates/index.html
+msgid "Add term"
+msgstr ""
+
+#: libretranslate/app.py
+#, python-format
+msgid "Invalid request: %(name)s parameter is not valid: %(error)s"
+msgstr ""

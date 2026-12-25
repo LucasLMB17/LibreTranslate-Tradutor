@@ -781,6 +781,32 @@ msgstr "Criado com %(heart)s por %(contributors)s e distribuído por %(engine)s"
 msgid "%(libretranslate)s Contributors"
 msgstr "Colaboradores %(libretranslate)s"
 
+#: libretranslate/templates/index.html
+msgid "Glossary"
+msgstr "Glossário"
+
+#: libretranslate/templates/index.html
+#, python-format
+msgid "Choose how terms are translated into %(language)s. Leave the translation blank to keep a term as is. Terms are saved in this browser."
+msgstr "Escolha como os termos são traduzidos para %(language)s. Deixe a tradução em branco para manter o termo como está. Os termos ficam salvos neste navegador."
+
+#: libretranslate/templates/index.html
+msgid "Term"
+msgstr "Termo"
+
+#: libretranslate/templates/index.html
+msgid "Remove term"
+msgstr "Remover termo"
+
+#: libretranslate/templates/index.html
+msgid "Add term"
+msgstr "Adicionar termo"
+
+#: libretranslate/app.py
+#, python-format
+msgid "Invalid request: %(name)s parameter is not valid: %(error)s"
+msgstr "Solicitação inválida: o parâmetro %(name)s não é válido: %(error)s"
+
 #~ msgid "multipart/form-data"
 #~ msgstr "multipart/form-data"
 

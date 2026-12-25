@@ -43,6 +43,10 @@ document.addEventListener('DOMContentLoaded', function(){
             filesTranslation: true,
             frontendTimeout: 500,
 
+            // Terms by target language: {code: [{term, translation}]}
+            glossary: loadGlossary(),
+            showGlossary: false,
+
             apiSecret: "{{ bogus_api_secret }}"
         },
         mounted: function() {
@@ -107,7 +111,10 @@ document.addEventListener('DOMContentLoaded', function(){
             M.FormSelect.init(this.$refs.targetLangDropdown);
 
             if (this.$refs.inputTextarea){
-                this.$refs.inputTextarea.focus()
+                // Don't steal the focus while the glossary is being edited
+                if (!this.$refs.glossary || !this.$refs.glossary.contains(document.activeElement)){
+                    this.$refs.inputTextarea.focus()
+                }
 
                 if (this.inputText === ""){
                     this.$refs.inputTextarea.style.height = this.inputTextareaHeight + "px";
@@ -132,6 +139,7 @@ document.addEventListener('DOMContentLoaded', function(){
         },
         computed: {
             requestCode: function(){
+                const glossary = this.glossaryTerms;
                 return ['const res = await fetch("' + this.BaseUrl + '/translate", {',
                     '	method: "POST",',
                     '	body: JSON.stringify({',
@@ -140,12 +148,28 @@ document.addEventListener('DOMContentLoaded', function(){
                     '		target: ' + this.$options.filters.escape(this.targetLang) + ',',
                     '		format: "' + (this.isHtml ? "html" : "text") + '",',
                     '		alternatives: 3,',
+                    ...(Object.keys(glossary).length ? ['		glossary: ' + this.$options.filters.escape(glossary) + ','] : []),
                     '		api_key: "' + this.apiKey + '"',
                     '	}),',
                     '	headers: { "Content-Type": "application/json" }',
                     '});',
                     '',
                     'console.log(await res.json());'].join("\n");
+            },
+            glossaryRows: function(){
+                return this.glossary[this.targetLang] || [];
+            },
+            // Terms in the format of the API, where null keeps a term as is
+            glossaryTerms: function(){
+                const terms = {};
+                this.glossaryRows.forEach(r => {
+                    if (r.term.trim()) terms[r.term.trim()] = r.translation.trim() || null;
+                });
+                return terms;
+            },
+            targetLangName: function(){
+                const lang = this.langs.find(l => l.code === this.targetLang);
+                return lang ? lang.name : this.targetLang;
             },
             supportedFilesFormatFormatted: function() {
                 return this.supportedFilesFormat.join(', ');
@@ -288,6 +312,7 @@ document.addEventListener('DOMContentLoaded', function(){
                     data.append("target", self.targetLang);
                     data.append("format", self.isHtml ? "html" : "text");
                     data.append("alternatives", 3);
+                    data.append("glossary", JSON.stringify(self.glossaryTerms));
                     data.append("api_key", self.apiKey);
                     if (self.apiSecret) data.append("secret", atob(self.apiSecret));
 
@@ -328,6 +353,37 @@ document.addEventListener('DOMContentLoaded', function(){
 
                     request.send(data);
                 }, self.frontendTimeout);
+            },
+            toggleGlossary: function(){
+                this.showGlossary = !this.showGlossary;
+                if (this.showGlossary && !this.glossaryRows.length) this.addGlossaryRow();
+            },
+            addGlossaryRow: function(){
+                this.$set(this.glossary, this.targetLang, this.glossaryRows.concat({term: "", translation: ""}));
+                this.$nextTick(() => {
+                    const inputs = this.$refs.glossary.querySelectorAll(".glossary-term");
+                    inputs[inputs.length - 1].focus();
+                });
+            },
+            removeGlossaryRow: function(e, index){
+                this.glossaryRows.splice(index, 1);
+                this.handleGlossaryChange(e);
+            },
+            handleGlossaryChange: function(e){
+                const saved = {};
+                for (const lang in this.glossary){
+                    const rows = this.glossary[lang].filter(r => r.term.trim());
+                    if (rows.length) saved[lang] = rows;
+                }
+                try{
+                    localStorage.setItem("glossary", JSON.stringify(saved));
+                }catch(err){
+                    console.warn("Cannot save glossary", err);
+                }
+
+                // The file can be translated again with the new terms
+                this.translatedFileUrl = false;
+                if (this.inputText !== "") this.handleInput(e);
             },
             copyText: function(e){
                 e.preventDefault();
@@ -437,6 +493,7 @@ document.addEventListener('DOMContentLoaded', function(){
                 data.append("file", this.inputFile);
                 data.append("source", this.sourceLang);
                 data.append("target", this.targetLang);
+                data.append("glossary", JSON.stringify(this.glossaryTerms));
                 data.append("api_key", this.apiKey);
                 if (self.apiSecret) data.append("secret", self.apiSecret);
 
@@ -494,6 +551,19 @@ document.addEventListener('DOMContentLoaded', function(){
         }
     });
 });
+
+function loadGlossary() {
+    const glossary = {};
+    try{
+        const saved = JSON.parse(localStorage.getItem("glossary")) || {};
+        for (const lang in saved){
+            glossary[lang] = saved[lang].map(r => ({term: String(r.term), translation: String(r.translation || "")}));
+        }
+    }catch(e){
+        console.warn("Cannot load glossary", e);
+    }
+    return glossary;
+}
 
 /**
  * @param {object} self

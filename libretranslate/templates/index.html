@@ -290,6 +290,26 @@
 								</div>
 							</div>
 						</div>
+						<div class="glossary" ref="glossary">
+							<button type="button" class="btn-action glossary-toggle" @click="toggleGlossary" :aria-expanded="showGlossary ? 'true' : 'false'" aria-controls="glossary-panel" :disabled="disableInput">
+								<i class="material-icons" aria-hidden="true">[[ showGlossary ? 'expand_less' : 'expand_more' ]]</i>
+								<span>{{ _h("Glossary") }}<template v-if="Object.keys(glossaryTerms).length"> ([[ Object.keys(glossaryTerms).length ]])</template></span>
+							</button>
+							<div id="glossary-panel" v-if="showGlossary">
+								<p>{{ _h("Choose how terms are translated into %(language)s. Leave the translation blank to keep a term as is. Terms are saved in this browser.", language="[[ targetLangName ]]") }}</p>
+								<div class="glossary-row" v-for="(row, index) in glossaryRows">
+									<input type="text" class="browser-default glossary-term" v-model="row.term" @input="handleGlossaryChange" @keydown.enter.prevent="addGlossaryRow" maxlength="200" placeholder="{{ _h('Term') }}" aria-label="{{ _h('Term') }}" dir="auto">
+									<input type="text" class="browser-default" v-model="row.translation" @input="handleGlossaryChange" @keydown.enter.prevent="addGlossaryRow" maxlength="200" :placeholder="row.term.trim() || {{ _e('Translation')|forceescape }}" aria-label="{{ _h('Translation') }}" dir="auto">
+									<button type="button" class="btn-action" @click="removeGlossaryRow($event, index)" title="{{ _h('Remove term') }}" aria-label="{{ _h('Remove term') }}">
+										<i class="material-icons" aria-hidden="true">close</i>
+									</button>
+								</div>
+								<button type="button" class="btn-action glossary-add" @click="addGlossaryRow" :disabled="glossaryRows.length >= 500">
+									<i class="material-icons" aria-hidden="true">add</i>
+									<span>{{ _h("Add term") }}</span>
+								</button>
+							</div>
+						</div>
 					</form>
 				</div>
 			</div>

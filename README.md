@@ -27,6 +27,8 @@ For all translations (web page, API and files), start the server with `--glossar
 ]
 ```
 
+The web page also has a glossary editor, whose terms are saved in the browser and apply to that person only.
+
 For a single request to `/translate` or `/translate_file`, use the `glossary` parameter:
 
 ```json
